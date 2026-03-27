@@ -34,7 +34,11 @@ Decimal phases appear between their surrounding integers in numeric order.
   2. Project directory structure matches the 5-layer architecture (interface, orchestration, tools, safety, observability) with placeholder modules
   3. PRESEARCH.md exists with research on 2+ open-source agents, file editing strategy justification, and architecture design narrative
   4. GitHub repository is initialized with README containing setup guide and architecture overview
-**Plans**: TBD
+**Plans**: 3 plans
+Plans:
+- [ ] 01-01-PLAN.md — Scaffold project structure, install dependencies, verify imports
+- [ ] 01-02-PLAN.md — Write PRESEARCH.md deliverable (13-question checklist)
+- [ ] 01-03-PLAN.md — Write README.md, initialize GitHub repository
 
 ### Phase 2: File Editing Engine
 **Goal**: The agent can make targeted, surgical edits to any file without breaking surrounding code -- the core value proposition, tested and proven in isolation before any LLM is involved
@@ -145,7 +149,7 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Project Foundation + Pre-Research | 0/? | Not started | - |
+| 1. Project Foundation + Pre-Research | 0/3 | Planning | - |
 | 2. File Editing Engine | 0/? | Not started | - |
 | 3. Core Tool System | 0/? | Not started | - |
 | 4. Single-Agent Loop + Tracing | 0/? | Not started | - |
