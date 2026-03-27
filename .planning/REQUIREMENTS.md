@@ -48,6 +48,9 @@ Requirements for the complete Shipyard agent. Each maps to roadmap phases.
 - [ ] **CTX-03**: Compaction triggers at configurable threshold (default ~75% of context window capacity)
 - [ ] **CTX-04**: Smart tool output pruning: condense verbose tool outputs (large file reads, long test output) while preserving execution facts
 - [ ] **CTX-05**: Context injection: accept external context (specs, schemas, test results, previous outputs) at runtime via API and CLI
+
+### Codebase Intelligence
+
 - [ ] **CTX-06**: Token-budgeted repo map: tree-sitter extracts symbols, PageRank ranks by relevance, budget controls inclusion size
 
 ### Persistent Loop
@@ -117,64 +120,64 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| EDIT-01 | TBD | Pending |
-| EDIT-02 | TBD | Pending |
-| EDIT-03 | TBD | Pending |
-| EDIT-04 | TBD | Pending |
-| EDIT-05 | TBD | Pending |
-| EDIT-06 | TBD | Pending |
-| EDIT-07 | TBD | Pending |
-| EDIT-08 | TBD | Pending |
-| TOOL-01 | TBD | Pending |
-| TOOL-02 | TBD | Pending |
-| TOOL-03 | TBD | Pending |
-| TOOL-04 | TBD | Pending |
-| TOOL-05 | TBD | Pending |
-| TOOL-06 | TBD | Pending |
-| TOOL-07 | TBD | Pending |
-| TOOL-08 | TBD | Pending |
-| TOOL-09 | TBD | Pending |
-| ORCH-01 | TBD | Pending |
-| ORCH-02 | TBD | Pending |
-| ORCH-03 | TBD | Pending |
-| ORCH-04 | TBD | Pending |
-| ORCH-05 | TBD | Pending |
-| ORCH-06 | TBD | Pending |
-| ORCH-07 | TBD | Pending |
-| ORCH-08 | TBD | Pending |
-| CTX-01 | TBD | Pending |
-| CTX-02 | TBD | Pending |
-| CTX-03 | TBD | Pending |
-| CTX-04 | TBD | Pending |
-| CTX-05 | TBD | Pending |
-| CTX-06 | TBD | Pending |
-| LOOP-01 | TBD | Pending |
-| LOOP-02 | TBD | Pending |
-| LOOP-03 | TBD | Pending |
-| LOOP-04 | TBD | Pending |
-| LOOP-05 | TBD | Pending |
-| OBS-01 | TBD | Pending |
-| OBS-02 | TBD | Pending |
-| OBS-03 | TBD | Pending |
-| OBS-04 | TBD | Pending |
-| SHIP-01 | TBD | Pending |
-| SHIP-02 | TBD | Pending |
-| SHIP-03 | TBD | Pending |
-| DLVR-01 | TBD | Pending |
-| DLVR-02 | TBD | Pending |
-| DLVR-03 | TBD | Pending |
-| DLVR-04 | TBD | Pending |
-| DLVR-05 | TBD | Pending |
-| DLVR-06 | TBD | Pending |
-| DLVR-07 | TBD | Pending |
-| DLVR-08 | TBD | Pending |
-| DLVR-09 | TBD | Pending |
+| EDIT-01 | Phase 2 | Pending |
+| EDIT-02 | Phase 2 | Pending |
+| EDIT-03 | Phase 2 | Pending |
+| EDIT-04 | Phase 2 | Pending |
+| EDIT-05 | Phase 2 | Pending |
+| EDIT-06 | Phase 2 | Pending |
+| EDIT-07 | Phase 8 | Pending |
+| EDIT-08 | Phase 2 | Pending |
+| TOOL-01 | Phase 3 | Pending |
+| TOOL-02 | Phase 3 | Pending |
+| TOOL-03 | Phase 3 | Pending |
+| TOOL-04 | Phase 3 | Pending |
+| TOOL-05 | Phase 3 | Pending |
+| TOOL-06 | Phase 3 | Pending |
+| TOOL-07 | Phase 3 | Pending |
+| TOOL-08 | Phase 3 | Pending |
+| TOOL-09 | Phase 6 | Pending |
+| ORCH-01 | Phase 4 | Pending |
+| ORCH-02 | Phase 6 | Pending |
+| ORCH-03 | Phase 6 | Pending |
+| ORCH-04 | Phase 6 | Pending |
+| ORCH-05 | Phase 6 | Pending |
+| ORCH-06 | Phase 4 | Pending |
+| ORCH-07 | Phase 4 | Pending |
+| ORCH-08 | Phase 8 | Pending |
+| CTX-01 | Phase 5 | Pending |
+| CTX-02 | Phase 5 | Pending |
+| CTX-03 | Phase 5 | Pending |
+| CTX-04 | Phase 5 | Pending |
+| CTX-05 | Phase 5 | Pending |
+| CTX-06 | Phase 7 | Pending |
+| LOOP-01 | Phase 4 | Pending |
+| LOOP-02 | Phase 4 | Pending |
+| LOOP-03 | Phase 4 | Pending |
+| LOOP-04 | Phase 4 | Pending |
+| LOOP-05 | Phase 4 | Pending |
+| OBS-01 | Phase 4 | Pending |
+| OBS-02 | Phase 9 | Pending |
+| OBS-03 | Phase 4 | Pending |
+| OBS-04 | Phase 4 | Pending |
+| SHIP-01 | Phase 9 | Pending |
+| SHIP-02 | Phase 9 | Pending |
+| SHIP-03 | Phase 8 | Pending |
+| DLVR-01 | Phase 1 | Pending |
+| DLVR-02 | Phase 10 | Pending |
+| DLVR-03 | Phase 10 | Pending |
+| DLVR-04 | Phase 10 | Pending |
+| DLVR-05 | Phase 10 | Pending |
+| DLVR-06 | Phase 1 | Pending |
+| DLVR-07 | Phase 10 | Pending |
+| DLVR-08 | Phase 10 | Pending |
+| DLVR-09 | Phase 10 | Pending |
 
 **Coverage:**
 - v1 requirements: 48 total
-- Mapped to phases: 0
-- Unmapped: 48 ⚠️
+- Mapped to phases: 48
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-03-27*
-*Last updated: 2026-03-27 after initial definition*
+*Last updated: 2026-03-27 after roadmap creation*
