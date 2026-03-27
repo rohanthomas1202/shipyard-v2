@@ -1,0 +1,212 @@
+# Technology Stack
+
+**Project:** Shipyard - Autonomous Coding Agent
+**Researched:** 2026-03-27
+
+## Recommended Stack
+
+### Core Framework
+
+| Technology | Version | Purpose | Why | Confidence |
+|------------|---------|---------|-----|------------|
+| Python | 3.12 | Runtime | LangGraph requires >=3.9, LangSmith requires >=3.10, tree-sitter-language-pack requires >=3.10. Python 3.12 is the stable sweet spot -- 3.13/3.14 exist but some C extensions lag behind. | HIGH |
+| LangGraph | 1.1.0 | Agent orchestration (state machine, multi-agent) | Native StateGraph with typed state schema, subgraph support for multi-agent, automatic LangSmith tracing, checkpointing for persistence. This is the locked choice per project spec. | HIGH |
+| langchain-openai | 1.1.11 | OpenAI model integration for LangGraph | ChatOpenAI wrapper that LangGraph nodes consume. Handles tool calling, structured output, streaming. Required bridge between LangGraph and OpenAI API. | HIGH |
+| OpenAI Python SDK | 2.30.0 | Direct OpenAI API access | Used by langchain-openai under the hood. May also be used directly for Codex-specific features or Responses API calls outside LangGraph. | HIGH |
+| FastAPI | 0.135.2 | HTTP server for persistent agent loop | Async-native, WebSocket support for streaming agent output, lifespan events for background agent loops. Install with `fastapi[standard]` for uvicorn + extras. | HIGH |
+| Pydantic | 2.12.5 | Data validation, state schemas | FastAPI and LangGraph both depend on Pydantic v2. Use for typed agent state, API request/response models, config validation. | HIGH |
+
+### LLM Models
+
+| Model | API Name | Purpose | Why | Confidence |
+|-------|----------|---------|-----|------------|
+| GPT-5.4 | `gpt-5.4` | Planner + Reviewer agents | 1M context window, strongest reasoning. Use for planning approach, reviewing code quality, generating codebase analysis. | HIGH |
+| GPT-5.3-Codex | `gpt-5.3-codex` | Coder agent | Purpose-built for agentic coding. Trained on search/replace edit formats. Best code generation quality. | HIGH |
+| GPT-5.4 Mini | `gpt-5.4-mini` | Context summarization, lightweight tasks | Lower cost for tasks that don't need full reasoning power: summarizing old conversation turns, generating file listings. Consider for subagent tasks. | MEDIUM |
+
+### Codebase Intelligence
+
+| Technology | Version | Purpose | Why | Confidence |
+|------------|---------|---------|-----|------------|
+| tree-sitter | 0.25.2 | AST parsing for repo mapping | Core parsing engine. Produces syntax trees for extracting function/class definitions across any language. Aider-proven approach. | HIGH |
+| tree-sitter-language-pack | latest (0.4.x) | Pre-built language grammars | Replaces unmaintained `tree-sitter-languages`. Bundles grammars for Python, TypeScript, JavaScript, Go, Rust, etc. as pre-built wheels. Actively maintained. | HIGH |
+
+### File Editing & Matching
+
+| Technology | Version | Purpose | Why | Confidence |
+|------------|---------|---------|-----|------------|
+| rapidfuzz | 3.14.3 | Fuzzy string matching for edit fallback chain | C++-backed, MIT-licensed. Use for the fuzzy matching tier of the search/replace fallback chain (exact -> whitespace-insensitive -> indentation-preserving -> fuzzy). Much faster than difflib for the same task. | HIGH |
+| difflib (stdlib) | n/a | Sequence matching fallback | Python stdlib. Aider uses `difflib.SequenceMatcher` for fuzzy matching. Keep as secondary option behind rapidfuzz; useful for generating unified diffs for display. | HIGH |
+
+### Tracing & Observability
+
+| Technology | Version | Purpose | Why | Confidence |
+|------------|---------|---------|-----|------------|
+| LangSmith SDK | 0.7.22 | Tracing, evaluation | Auto-traces LangGraph runs (every node, tool call, LLM invocation). Set `LANGCHAIN_TRACING_V2=true` + `LANGCHAIN_API_KEY`. Zero-code instrumentation with LangGraph. | HIGH |
+| langgraph-checkpoint-sqlite | latest | Local state persistence | SQLite checkpointer for development. AsyncSqliteSaver for async FastAPI. Good enough for single-user agent. | HIGH |
+| langgraph-checkpoint-postgres | latest | Production state persistence | PostgreSQL checkpointer for Railway deployment. AsyncPostgresSaver for production. Switch when deploying. | MEDIUM |
+
+### Git & Version Control
+
+| Technology | Version | Purpose | Why | Confidence |
+|------------|---------|---------|-----|------------|
+| GitPython | 3.1.46 | Git operations for rollback/snapshots | Programmatic git add, commit, diff, reset. Use for auto-committing before edits (rollback points) and checking edit results. | HIGH |
+
+### Infrastructure & Deployment
+
+| Technology | Version | Purpose | Why | Confidence |
+|------------|---------|---------|-----|------------|
+| uvicorn | latest (via fastapi[standard]) | ASGI server | Production-grade async server. Installed automatically with `fastapi[standard]`. | HIGH |
+| Railway | n/a | Deployment platform | Locked per project spec. Supports Python, Postgres, environment variables. | HIGH |
+| httpx | latest | HTTP client | Async HTTP client for CLI -> FastAPI communication. Also used by OpenAI SDK internally. | HIGH |
+
+### Development Tools
+
+| Technology | Version | Purpose | Why | Confidence |
+|------------|---------|---------|-----|------------|
+| pytest | latest | Testing | Standard Python testing. Use `pytest-asyncio` for async test support. | HIGH |
+| ruff | latest | Linting + formatting | Fast, replaces flake8 + black + isort. Single tool for code quality. | HIGH |
+| python-dotenv | latest | Environment variable management | Load `.env` files for API keys (OPENAI_API_KEY, LANGCHAIN_API_KEY). | HIGH |
+
+## Key Integration Patterns
+
+### LangGraph + OpenAI via langchain-openai
+
+```python
+from langchain_openai import ChatOpenAI
+from langgraph.graph import StateGraph
+
+# Planner/Reviewer: GPT-5.4 for reasoning
+planner_llm = ChatOpenAI(model="gpt-5.4", temperature=0)
+
+# Coder: GPT-5.3-Codex for code generation
+coder_llm = ChatOpenAI(model="gpt-5.3-codex", temperature=0)
+```
+
+Do NOT use the OpenAI SDK directly for LangGraph nodes. Always go through `ChatOpenAI` so LangSmith auto-tracing works. The OpenAI SDK is only needed if you want Responses API features (stateful context, built-in tools) outside the LangGraph flow.
+
+### LangSmith Auto-Tracing
+
+```python
+# Just set environment variables -- LangGraph handles the rest
+import os
+os.environ["LANGCHAIN_TRACING_V2"] = "true"
+os.environ["LANGCHAIN_API_KEY"] = "your-key"
+os.environ["LANGCHAIN_PROJECT"] = "shipyard"
+```
+
+No manual trace code needed. Every LangGraph node execution, tool call, and LLM invocation is automatically traced. Use `@traceable` decorator only for custom functions outside the graph.
+
+### FastAPI Persistent Loop Pattern
+
+```python
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup: initialize agent graph, load checkpointer
+    app.state.graph = build_agent_graph()
+    app.state.checkpointer = AsyncSqliteSaver.from_conn_string("checkpoints.db")
+    yield
+    # Shutdown: cleanup
+
+app = FastAPI(lifespan=lifespan)
+```
+
+Use FastAPI's lifespan context manager (not deprecated `on_event`). The agent graph is compiled once at startup and invoked per-request. WebSocket endpoint for streaming agent output to CLI.
+
+## Alternatives Considered
+
+| Category | Recommended | Alternative | Why Not |
+|----------|-------------|-------------|---------|
+| Orchestration | LangGraph | CrewAI | LangGraph gives lower-level control over state transitions. CrewAI is higher-level but less flexible for custom edit/rollback flows. Also: LangGraph auto-traces to LangSmith. |
+| Orchestration | LangGraph | OpenAI Agents SDK | Locked to OpenAI ecosystem. No LangSmith integration. LangGraph's StateGraph gives explicit control over Planner->Coder->Reviewer flow. |
+| Fuzzy matching | rapidfuzz | thefuzz/fuzzywuzzy | rapidfuzz is faster (C++ backend), MIT-licensed, actively maintained. thefuzz is a fork of unmaintained fuzzywuzzy. |
+| Language grammars | tree-sitter-language-pack | tree-sitter-languages | tree-sitter-languages is unmaintained (last release Feb 2024). tree-sitter-language-pack is the actively maintained successor. |
+| Git operations | GitPython | subprocess git calls | GitPython provides Pythonic API, handles edge cases. Raw subprocess is fragile for complex operations like partial resets. |
+| HTTP framework | FastAPI | Flask | FastAPI is async-native, critical for concurrent agent operations. Flask requires WSGI workarounds for async. |
+| Checkpointing | SQLite (dev) / Postgres (prod) | Redis | LangGraph has native SQLite and Postgres checkpointers. Redis would require custom implementation. |
+| API approach | Chat Completions (via ChatOpenAI) | Responses API directly | ChatOpenAI wraps Chat Completions and integrates with LangGraph tracing. Responses API is newer and has benefits (40-80% better caching) but LangGraph doesn't natively support it yet. Monitor langchain-openai for Responses API support. |
+
+## What NOT to Use
+
+| Technology | Why Not |
+|------------|---------|
+| LangChain Agents (legacy) | Deprecated in favor of LangGraph. LangChain agents use LCEL chains, not state machines. LangGraph is the replacement. |
+| AutoGen | Microsoft framework, different paradigm. Conversation-based multi-agent, not state-machine-based. Less control over edit/rollback flows. |
+| Assistants API | OpenAI is sunsetting it in 2026. Responses API is the successor. Don't build on deprecated infrastructure. |
+| tree-sitter-languages | Unmaintained since Feb 2024. Use tree-sitter-language-pack instead. |
+| FuzzyWuzzy / thefuzz | Slower than rapidfuzz, GPL-licensed (fuzzywuzzy). rapidfuzz is the modern replacement. |
+| SQLAlchemy (for checkpointing) | Unnecessary complexity. LangGraph's native checkpointers handle persistence. Only add SQLAlchemy if you need custom data models beyond agent state. |
+| Celery / Redis queues | Overkill for single-user agent. FastAPI's async + lifespan handles the persistent loop. No need for distributed task queues. |
+
+## Installation
+
+```bash
+# Core stack
+pip install "fastapi[standard]" langgraph langchain-openai langsmith openai pydantic
+
+# Codebase intelligence
+pip install tree-sitter tree-sitter-language-pack
+
+# File editing support
+pip install rapidfuzz
+
+# Git operations
+pip install gitpython
+
+# Checkpointing (pick one or both)
+pip install langgraph-checkpoint-sqlite   # Development
+pip install langgraph-checkpoint-postgres  # Production (Railway)
+
+# Development tools
+pip install pytest pytest-asyncio ruff python-dotenv httpx
+```
+
+Or as a single requirements.txt:
+
+```
+fastapi[standard]>=0.135.0
+langgraph>=1.1.0
+langchain-openai>=1.1.10
+langsmith>=0.7.20
+openai>=2.30.0
+pydantic>=2.12.0
+tree-sitter>=0.25.0
+tree-sitter-language-pack>=0.4.0
+rapidfuzz>=3.14.0
+gitpython>=3.1.46
+langgraph-checkpoint-sqlite>=2.0.0
+python-dotenv>=1.0.0
+httpx>=0.28.0
+ruff>=0.9.0
+pytest>=8.0.0
+pytest-asyncio>=0.25.0
+```
+
+## Version Pinning Strategy
+
+Pin **minimum versions** (>=) not exact versions. The LangChain ecosystem releases frequently (multiple times per week). Pinning exact versions causes dependency conflicts. Use `>=` with the versions listed above as minimums.
+
+Exception: Pin exact versions in production `requirements.lock` or use `pip freeze` before deploying to Railway.
+
+## Sources
+
+- [LangGraph PyPI](https://pypi.org/project/langgraph/) - v1.1.0 confirmed
+- [LangGraph Releases](https://github.com/langchain-ai/langgraph/releases)
+- [OpenAI Python SDK PyPI](https://pypi.org/project/openai/) - v2.30.0 confirmed
+- [langchain-openai PyPI](https://pypi.org/project/langchain-openai/) - v1.1.11 confirmed
+- [LangSmith PyPI](https://pypi.org/project/langsmith/) - v0.7.22 confirmed
+- [FastAPI PyPI](https://pypi.org/project/fastapi/) - v0.135.2 confirmed
+- [tree-sitter PyPI](https://pypi.org/project/tree-sitter/) - v0.25.2 confirmed
+- [tree-sitter-language-pack PyPI](https://pypi.org/project/tree-sitter-language-pack/)
+- [RapidFuzz PyPI](https://pypi.org/project/RapidFuzz/) - v3.14.3 confirmed
+- [GitPython PyPI](https://pypi.org/project/GitPython/) - v3.1.46 confirmed
+- [Pydantic PyPI](https://pypi.org/project/pydantic/) - v2.12.5 confirmed
+- [OpenAI GPT-5.4 Model Docs](https://developers.openai.com/api/docs/models/gpt-5.4)
+- [OpenAI GPT-5-Codex Model Docs](https://developers.openai.com/api/docs/models/gpt-5-codex)
+- [OpenAI Responses API Migration Guide](https://developers.openai.com/api/docs/guides/migrate-to-responses)
+- [LangGraph Persistence Docs](https://docs.langchain.com/oss/python/langgraph/persistence)
+- [LangGraph Multi-Agent Blog Post](https://blog.langchain.com/langgraph-multi-agent-workflows/)
+- [Aider Edit Formats](https://aider.chat/docs/more/edit-formats.html)
