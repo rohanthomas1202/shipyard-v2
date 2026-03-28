@@ -81,7 +81,7 @@ Requirements for the complete Shipyard agent. Each maps to roadmap phases.
 - [ ] **DLVR-03**: Comparative Analysis: 7-section report (Executive Summary, Architectural Comparison, Performance Benchmarks, Shortcomings, Advances, Trade-off Analysis, If You Built It Again)
 - [ ] **DLVR-04**: AI Development Log: tools/workflow, 3-5 effective prompts, code analysis, strengths/limitations, key learnings
 - [ ] **DLVR-05**: AI Cost Analysis: dev spend tracking + production cost projections for 100/1K/10K users
-- [ ] **DLVR-06**: GitHub repository: setup guide, architecture overview, clone-and-run ready
+- [x] **DLVR-06**: GitHub repository: setup guide, architecture overview, clone-and-run ready
 - [ ] **DLVR-07**: Deployed application: agent + agent-built Ship app publicly accessible on Railway
 - [ ] **DLVR-08**: Demo video (3-5 min): surgical edit, multi-agent task, Ship rebuild example
 - [ ] **DLVR-09**: Social post: X or LinkedIn with description, features, demo/screenshots, tag @GauntletAI
@@ -168,7 +168,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | DLVR-03 | Phase 10 | Pending |
 | DLVR-04 | Phase 10 | Pending |
 | DLVR-05 | Phase 10 | Pending |
-| DLVR-06 | Phase 1 | Pending |
+| DLVR-06 | Phase 1 | Complete |
 | DLVR-07 | Phase 10 | Pending |
 | DLVR-08 | Phase 10 | Pending |
 | DLVR-09 | Phase 10 | Pending |
