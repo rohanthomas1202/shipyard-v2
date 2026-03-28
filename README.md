@@ -23,8 +23,8 @@ An autonomous coding agent that runs in a persistent loop, accepts natural langu
 
 ```bash
 # Clone the repository
-git clone https://github.com/<username>/shipyard.git
-cd shipyard
+git clone https://github.com/rohanthomas1202/shipyard-v2.git
+cd shipyard-v2
 
 # Install uv (if not installed)
 curl -LsSf https://astral.sh/uv/install.sh | sh
