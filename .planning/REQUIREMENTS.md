@@ -76,7 +76,7 @@ Requirements for the complete Shipyard agent. Each maps to roadmap phases.
 
 ### Deliverables
 
-- [ ] **DLVR-01**: PRESEARCH.md: open source research (2+ agents studied), file editing strategy choice + justification, architecture design
+- [x] **DLVR-01**: PRESEARCH.md: open source research (2+ agents studied), file editing strategy choice + justification, architecture design
 - [ ] **DLVR-02**: CODEAGENT.md: all 8 sections filled progressively (Agent Architecture, File Editing Strategy, Multi-Agent Design, Trace Links, Architecture Decisions, Ship Rebuild Log, Comparative Analysis, Cost Analysis)
 - [ ] **DLVR-03**: Comparative Analysis: 7-section report (Executive Summary, Architectural Comparison, Performance Benchmarks, Shortcomings, Advances, Trade-off Analysis, If You Built It Again)
 - [ ] **DLVR-04**: AI Development Log: tools/workflow, 3-5 effective prompts, code analysis, strengths/limitations, key learnings
@@ -163,7 +163,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SHIP-01 | Phase 9 | Pending |
 | SHIP-02 | Phase 9 | Pending |
 | SHIP-03 | Phase 8 | Pending |
-| DLVR-01 | Phase 1 | Pending |
+| DLVR-01 | Phase 1 | Complete |
 | DLVR-02 | Phase 10 | Pending |
 | DLVR-03 | Phase 10 | Pending |
 | DLVR-04 | Phase 10 | Pending |
