@@ -276,3 +276,215 @@ Shipyard's agent has access to 8 tools, each registered as a LangGraph ToolNode:
 7. **`web_search`** -- Retrieves external documentation and resources from the web, used when the agent needs API references, library documentation, or error resolution guidance not available in the local codebase.
 
 8. **`codebase_map`** -- Generates a tree-sitter-based repository map showing key symbols (functions, classes, methods) ranked by reference frequency (PageRank-inspired), giving the agent whole-project structural awareness without reading every file.
+
+---
+
+## Phase 3: Stack and Operations
+
+### Question 9: Framework for agent loop and multi-agent coordination
+
+**Framework:** LangGraph (v1.1.0+) for both the single-agent persistent loop and the multi-agent Planner/Coder/Reviewer pipeline.
+
+**Why LangGraph:**
+
+1. **Native StateGraph with typed state schema.** LangGraph's `StateGraph` gives explicit, programmatic control over agent transitions. Each agent is a node, each routing decision is a conditional edge. The Planner -> Coder -> Reviewer flow is expressed as a state machine with typed `AgentState` (TypedDict), not implicit prompt chaining. This means transitions are deterministic and inspectable -- if the Reviewer rejects, the conditional edge routes back to the Coder with feedback, and this logic is in code, not in a prompt.
+
+2. **Built-in checkpointing for session persistence.** LangGraph provides `AsyncSqliteSaver` (development) and `AsyncPostgresSaver` (production/Railway deployment) as drop-in checkpointers. Each conversation gets a `thread_id`, and the full state -- messages, plan, edits, context -- serializes automatically. The agent can resume from exactly where it left off after a server restart (Shipyard.pdf requirement: "persistent loop that accepts new instructions without restarting").
+
+3. **Auto-traces to LangSmith with zero configuration.** Setting `LANGCHAIN_TRACING_V2=true` and `LANGCHAIN_API_KEY` causes every LangGraph node execution, tool call, and LLM invocation to appear in LangSmith as a nested trace. This satisfies the tracing requirement (Shipyard.pdf: "at least two shared trace links showing different execution paths") without building custom logging infrastructure.
+
+4. **Subgraph support for isolated delegation.** If the Coder agent needs to delegate a subtask (e.g., researching an API before editing), it can invoke a subgraph that runs in its own state scope. This keeps the main pipeline clean while allowing sophisticated delegation patterns.
+
+**Why not alternatives:**
+
+| Alternative | Why Not |
+|-------------|---------|
+| **CrewAI** | Higher-level abstraction -- less control over state transitions and the edit/rollback flow. No native LangSmith integration. |
+| **OpenAI Agents SDK** | Locked to OpenAI ecosystem without LangSmith tracing. Does not provide the state machine abstraction needed for explicit Planner -> Coder -> Reviewer routing. |
+| **AutoGen (Microsoft)** | Conversation-based multi-agent paradigm. Agents talk to each other via messages rather than shared typed state. Less control over the precise flow needed for edit -> validate -> approve cycles. |
+| **Custom loop** | Would require building state management, checkpointing, and tracing from scratch. LangGraph provides all three out of the box, and the project spec recommends it. |
+
+---
+
+### Question 10: Persistent loop location and keep-alive
+
+**Where it runs:** The persistent loop runs inside a FastAPI server, started via `uvicorn` (included with `fastapi[standard]`). The server exposes HTTP endpoints for the CLI client to submit instructions and receive results.
+
+**Architecture:**
+
+```
+CLI Client (httpx) --HTTP--> FastAPI Server (uvicorn) --invokes--> LangGraph State Machine
+```
+
+**Keep-alive mechanism:**
+
+1. **Server lifespan.** The LangGraph state machine is compiled once at server startup using FastAPI's `@asynccontextmanager async def lifespan(app)` pattern. The compiled graph is stored as application state and reused across all requests -- no recompilation per request.
+
+2. **Session persistence via checkpointer.** Each conversation thread gets a unique `thread_id`. The LangGraph checkpointer (SQLite in development, Postgres on Railway) serializes the full agent state after every node execution. If the server restarts, the session resumes from the last checkpoint -- the user does not lose progress.
+
+3. **CLI sends instructions, server processes them.** The CLI client sends `POST /run` with the instruction text and `thread_id`. The server invokes the LangGraph state machine, which runs the Planner -> Coder -> Reviewer pipeline. Results stream back to the CLI.
+
+4. **Long-running process.** The FastAPI server is a standard long-running process. For local development, `uvicorn` keeps it alive. For deployment, Railway provides auto-restart on crash and persistent process management. The server accepts new instructions continuously without restarting -- each instruction is a new invocation of the compiled graph with the appropriate thread state.
+
+---
+
+### Question 11: Token budget per invocation and cost cliffs
+
+**Token budget:**
+
+GPT-5.4 has a 1M token context window. However, the practical budget per invocation is constrained:
+
+| Budget Level | Tokens | Purpose |
+|--------------|--------|---------|
+| **Maximum context** | 1,000,000 | GPT-5.4 hard limit |
+| **Practical input budget** | ~200,000 | Leave headroom for output generation and safety margin |
+| **Compaction trigger** | ~150,000 | 75% of practical budget -- auto-summarize older turns |
+| **Per-tool output cap** | ~10,000 | Prevent a single `read_file` or `run_command` from consuming the budget |
+
+**Cost cliffs:**
+
+1. **Planner and Reviewer use GPT-5.4 (most expensive model).** These agents are invoked less frequently than the Coder (Planner runs once per task, Reviewer runs once per edit cycle), but their cost per invocation is highest. Mitigation: Keep planning and review prompts focused -- inject only relevant file contents, not the entire codebase.
+
+2. **Coder uses GPT-5.3-Codex (purpose-built for coding).** The Coder handles the bulk of tool-calling work and is invoked most frequently (once per edit step in the plan). GPT-5.3-Codex is optimized for code generation and likely more cost-effective per edit than GPT-5.4. Mitigation: The repo map gives the Coder targeted context, avoiding full-file reads for orientation.
+
+3. **GPT-5.4 Mini for summarization.** Used only for context compaction and injected document summarization -- the cheapest option for non-reasoning tasks. This keeps compaction costs low even when triggered frequently.
+
+4. **Biggest cost risk: Long sessions with many edits.** Each edit cycle accumulates context (SEARCH/REPLACE blocks, tool outputs, agent messages). Over a 20+ edit session, the context can grow rapidly. Compaction is the primary mitigation -- summarizing old edit results while preserving the current plan and recent tool outputs. Secondary mitigation: truncate old `run_command` outputs aggressively (test results from 10 edits ago are unlikely to be relevant).
+
+---
+
+### Question 12: Bad edit detection and recovery
+
+**Detection mechanisms:**
+
+1. **Syntax validation after every edit.** Immediately after applying a SEARCH/REPLACE substitution, the engine runs language-appropriate syntax checks:
+   - **Python:** `ast.parse(file_content)` -- catches syntax errors, missing colons, unbalanced parentheses, invalid indentation.
+   - **JavaScript/TypeScript:** Parser-based validation (e.g., `esprima.parseScript()`) for syntax correctness.
+   - **Generic files:** Bracket/parenthesis/brace balancing + indentation consistency heuristics. Not as precise as AST parsing, but catches common corruption (unclosed brackets, mismatched quotes).
+
+2. **Match failure detection.** If the SEARCH block does not match any content in the file (all 4 tiers fail), the edit is rejected before any file modification occurs. This prevents "wrong file" or "wrong location" errors from corrupting code.
+
+3. **Test execution.** After edits, the Coder agent calls `run_command` to execute relevant tests. Test failures surface semantic errors that syntax checking cannot catch (wrong logic, broken API contracts, missing imports that resolve at runtime).
+
+**Recovery mechanisms:**
+
+1. **Git-based rollback (persistent).** Every file is auto-committed before modification. On edit failure, the engine reverts to the pre-edit snapshot using `git checkout -- <file>`. This works across server restarts because snapshots are git commits.
+
+2. **In-memory rollback (fast path).** File contents are cached in memory before the edit is applied. For immediate retries within the same agent turn, the in-memory cache provides instant rollback without git overhead.
+
+3. **Re-read and retry cycle.** After a rollback, the agent re-reads the file to get the current (reverted) state. It then generates a corrected SEARCH/REPLACE block using the fresh file content. This self-correcting loop typically resolves within 1-2 attempts.
+
+4. **Escalation after 3 failures.** If the Coder fails to produce a valid edit after 3 attempts on the same target, the system escalates:
+   - In multi-agent mode: route to the Reviewer with the failure context for re-analysis.
+   - In single-agent mode: return the error to the user with diagnostic information (what was attempted, why it failed, what the file currently looks like).
+
+---
+
+### Question 13: Logging and trace anatomy
+
+**What gets logged (via LangSmith auto-tracing):**
+
+| Category | Data Captured |
+|----------|---------------|
+| **LLM calls** | Model name, input tokens, output tokens, latency (ms), cost estimate, full prompt + response |
+| **Tool invocations** | Tool name, arguments (file path, search pattern, command), result (success/error + output), duration (ms) |
+| **Agent transitions** | From-agent, to-agent, routing reason (e.g., "reviewer rejected, routing to coder"), state snapshot |
+| **Edit attempts** | Target file, SEARCH block, REPLACE block, matching tier used (1-4), match result (success/fail/ambiguous), syntax check result, rollback (if any) |
+| **Session metadata** | Thread ID, task description, total input tokens, total output tokens, total cost, wall-clock duration, files modified |
+
+**Complete trace anatomy for a typical edit task:**
+
+A user asks: "Add input validation to the create_user endpoint in api/users.py"
+
+```
+[1]  session.start
+     thread_id: "abc-123"
+     instruction: "Add input validation to the create_user endpoint in api/users.py"
+
+[2]  planner.llm_call (GPT-5.4)
+     input: system prompt + instruction + codebase map
+     tool_calls: [
+       read_file("api/users.py"),
+       read_file("models/user.py"),
+       search_code("create_user", file_type="py")
+     ]
+     output: 3 tool results returned
+     tokens: 4,200 in / 890 out
+     latency: 2.1s
+
+[3]  planner.llm_call (GPT-5.4)
+     input: system prompt + instruction + tool results
+     output: structured plan:
+       step 1: Add Pydantic model CreateUserRequest in models/user.py
+       step 2: Import and use CreateUserRequest in api/users.py create_user endpoint
+       step 3: Add error response for validation failures
+     tokens: 6,100 in / 420 out
+     latency: 1.8s
+
+[4]  coder.llm_call (GPT-5.3-Codex)
+     input: system prompt + plan + file contents
+     tool_calls: [
+       edit_file("models/user.py", SEARCH="class User:", REPLACE="class CreateUserRequest(BaseModel):...")
+     ]
+     tokens: 3,800 in / 650 out
+     latency: 1.4s
+
+[5]  coder.tool.edit_file
+     file: models/user.py
+     tier: 1 (exact match)
+     syntax_check: PASS (ast.parse)
+     git_snapshot: commit e4f2a1b
+     duration: 45ms
+
+[6]  coder.llm_call (GPT-5.3-Codex)
+     tool_calls: [
+       edit_file("api/users.py", SEARCH="def create_user(...):", REPLACE="def create_user(request: CreateUserRequest):...")
+     ]
+     tokens: 4,100 in / 580 out
+     latency: 1.2s
+
+[7]  coder.tool.edit_file
+     file: api/users.py
+     tier: 1 (exact match)
+     syntax_check: PASS (ast.parse)
+     git_snapshot: commit a7c3d9e
+     duration: 38ms
+
+[8]  coder.llm_call (GPT-5.3-Codex)
+     tool_calls: [run_command("pytest tests/test_users.py -x -q")]
+     tokens: 4,500 in / 120 out
+     latency: 0.9s
+
+[9]  coder.tool.run_command
+     command: "pytest tests/test_users.py -x -q"
+     exit_code: 0
+     stdout: "3 passed in 0.4s"
+     duration: 1,200ms
+
+[10] reviewer.llm_call (GPT-5.4)
+     input: system prompt + plan + modified files + test results
+     tool_calls: [
+       read_file("models/user.py"),
+       read_file("api/users.py"),
+       run_command("pytest tests/ -x -q")
+     ]
+     tokens: 5,200 in / 380 out
+     latency: 2.0s
+
+[11] reviewer.llm_call (GPT-5.4)
+     input: system prompt + file contents + test results
+     output: "APPROVED - validation added correctly, tests pass, imports clean"
+     tokens: 6,800 in / 150 out
+     latency: 1.5s
+
+[12] session.complete
+     status: approved
+     files_modified: ["models/user.py", "api/users.py"]
+     total_tokens: 35,700 in / 3,190 out
+     total_cost: $0.12
+     duration: 14.2s
+     edits: 2 (both tier 1 exact match)
+     git_snapshots: 2 (e4f2a1b, a7c3d9e)
+```
+
+All 12 steps are visible in LangSmith as a single trace with nested spans -- one parent span for the session, child spans for each agent node, grandchild spans for each LLM call and tool invocation. Clicking any span reveals the full inputs, outputs, token counts, and timing. The two shared trace links required by the submission (Shipyard.pdf: "at least two shared trace links showing different execution paths") would show: (1) a normal successful run like the one above, and (2) a run where an edit fails, triggers rollback, and the Coder retries successfully.
